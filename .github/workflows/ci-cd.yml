@@ -21,7 +21,9 @@ jobs:
         env:
           SECRET_KEY: ci-test-key
           FLASK_DEBUG: "False"
-        run: pytest -v tests/test_app.py pricing-service/test_pricing.py
+        run: |
+          python -m pytest -v tests/test_app.py
+          cd pricing-service && python -m pytest -v test_pricing.py
       - name: Docker obrazlarini yig'ish va tekshirish
         run: |
           docker build -t autorent-pricing:ci ./pricing-service
