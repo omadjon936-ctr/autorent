@@ -1,0 +1,43 @@
+name: AutoRent CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  test-and-docker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: autorent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Kutubxonalarni o'rnatish
+        run: pip install -r requirements.txt
+      - name: Avtomatik testlar (Pytest)
+        env:
+          SECRET_KEY: ci-test-key
+          FLASK_DEBUG: "False"
+        run: pytest -v tests/test_app.py pricing-service/test_pricing.py
+      - name: Docker obrazlarini yig'ish va tekshirish
+        run: |
+          docker build -t autorent-pricing:ci ./pricing-service
+          docker run -d --name pricing-ci -p 5001:5001 autorent-pricing:ci
+          sleep 3
+          curl -f http://localhost:5001/health
+          docker build -t autorent-web:ci .
+          docker run -d --name web-ci -p 5000:5000 -e SECRET_KEY=ci-key autorent-web:ci
+          sleep 4
+          curl -f http://localhost:5000/health
+          docker stop web-ci pricing-ci
+          docker rm web-ci pricing-ci
+
+  deploy:
+    needs: test-and-docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Render bulutli platformasiga joylashtirish
+        run: echo "CI/CD muvaffaqiyatli yakunlandi. Render Auto-Deploy faol."
