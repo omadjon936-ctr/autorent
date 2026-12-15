@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% block title %}Mijoz kabineti — AutoRent{% endblock %}
+{% block body %}
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-badge">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 17h14v-5l-2-5H7l-2 5v5z"/>
+          <circle cx="7.5" cy="17.5" r="1.5"/>
+          <circle cx="16.5" cy="17.5" r="1.5"/>
+        </svg>
+      </div>
+      <div>
+        <h2>AUTORENT</h2>
+        <span>Mijoz portali</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <a class="nav-link active" href="#catalog">Avtomobillar katalogi <span class="nav-pill">{{ available_cars_count }}</span></a>
+      <a class="nav-link" href="#contracts">Shartnomalarim <span class="nav-pill">{{ my_rentals|length }}</span></a>
+      <a class="nav-link" href="#payments">To'lovlar va Cheklar</a>
+      <a class="nav-link" href="#api-info">Narx hisoblash API</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-name">{{ user.full_name }}</div>
+      <div class="user-sub">{{ user.email }}</div>
+      <a href="{{ url_for('logout') }}" class="btn btn-sidebar btn-sm">Chiqish</a>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="topbar">
+      <div>
+        <h1>Xush kelibsiz, {{ user.full_name }}</h1>
+        <div class="sub">Haydovchilik guvohnomasi: {{ user.driver_license or "Kiritilmagan" }} • {{ user.phone }}</div>
+      </div>
+      <div>
+        {% if service_health.online %}
+          <span class="badge badge-success">Mikroservis faol ({{ service_health.latency_ms }} ms)</span>
+        {% else %}
+          <span class="badge badge-info">Narx hisoblash: Lokal zaxira rejimi</span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="label">Bo'sh avtomobillar</div>
+        <div class="value">{{ available_cars_count }} ta</div>
+        <div class="hint">Darhol bron qilish mumkin</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Faol / Kutilayotgan ijara</div>
+        <div class="value">{{ active_count }} ta</div>
+        <div class="hint">Jami shartnomalar: {{ my_rentals|length }} ta</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Jami to'langan summa</div>
+        <div class="value">{{ total_paid|som }}</div>
+        <div class="hint">{{ my_payments|length }} ta elektron chek</div>
+      </div>
+    </div>
+
+    <!-- Katalog va Qidiruv -->
+    <section id="catalog" class="panel">
+      <div class="panel-header">
+        <h2>Avtomobillar katalogi va qidiruv</h2>
+      </div>
+
+      <form method="get" action="{{ url_for('client_dashboard') }}" class="form-grid" style="margin-bottom: 18px;">
+        <input type="text" name="q" value="{{ q }}" placeholder="Marka, model yoki raqam bo'yicha qidirish...">
+        <select name="category">
+          <option value="">Barcha toifalar</option>
+          {% for c in categories %}
+            <option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+        <select name="city">
+          <option value="">Barcha shaharlar</option>
+          {% for ct in cities %}
+            <option value="{{ ct }}" {% if selected_city == ct %}selected{% endif %}>{{ ct }}</option>
+          {% endfor %}
+        </select>
+        <div class="actions-inline">
+          <button type="submit" class="btn btn-accent">Izlash</button>
+          <a href="{{ url_for('client_dashboard') }}" class="btn btn-outline">Tozalash</a>
+        </div>
+      </form>
+
+      <div class="cars-grid">
+        {% for car in cars %}
+          {% set cat_class = 'cat-biznes' if 'Biznes' in car.category else ('cat-elektromobil' if 'Elektr' in car.category else ('cat-krossover' if 'Krossover' in car.category else ('cat-premium' if 'Premium' in car.category else ''))) %}
+          <div class="car-card">
+            <div class="car-visual {{ cat_class }}">
+              <div>
+                <div style="font-size: 12px; opacity: 0.85;">{{ car.category }} • {{ car.city }}</div>
+                <div style="font-size: 18px; font-weight: 700;">{{ car.brand }} {{ car.model }}</div>
+              </div>
+              {% if car.status == 'available' %}
+                <span class="badge badge-success">Bo'sh</span>
+              {% elif car.status == 'rented' %}
+                <span class="badge badge-warning">Band</span>
+              {% else %}
+                <span class="badge badge-muted">Ta'mirda</span>
+              {% endif %}
+            </div>
+            <div class="car-body">
+              <div class="car-meta">
+                <span>{{ car.year }}-yil</span>
+                <span>{{ car.transmission }}</span>
+                <span>{{ car.fuel_type }}</span>
+                <span>{{ car.seats }} o'rin</span>
+                <span>{{ car.plate_number }}</span>
+              </div>
+              <p class="car-desc">{{ car.description }}</p>
+              <div class="car-footer">
+                <div class="car-price">{{ car.daily_price|som }} <small>/ kun</small></div>
+                {% if car.status == 'available' %}
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    onclick="openBookingModal({{ car.id }}, '{{ car.brand }} {{ car.model }}', '{{ car.category }}', {{ car.daily_price }})">
+                    Bron qilish
+                  </button>
+                {% else %}
+                  <button type="button" class="btn btn-outline btn-sm" disabled>Band qilingan</button>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <p style="color: var(--muted);">Qidiruv bo'yicha mos avtomobillar topilmadi.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <!-- Shartnomalar -->
+    <section id="contracts" class="panel">
+      <div class="panel-header">
+        <h2>Mening ijara shartnomalarim</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Shartnoma №</th>
+              <th>Avtomobil</th>
+              <th>Muddat</th>
+              <th>Chegirma</th>
+              <th>Jami narx</th>
+              <th>Manba</th>
+              <th>Holat</th>
+              <th>Harakat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in my_rentals %}
+              <tr>
+                <td><strong>{{ r.contract_number }}</strong></td>
+                <td>{{ r.brand }} {{ r.model }}<br><small style="color:var(--muted);">{{ r.plate_number }}</small></td>
+                <td>{{ r.start_date }} → {{ r.end_date }}<br><small style="color:var(--muted);">{{ r.days }} kun</small></td>
+                <td>{{ r.discount_percent }}%</td>
+                <td><strong>{{ r.total_price|som }}</strong></td>
+                <td>
+                  {% if r.pricing_source == 'microservice' %}
+                    <span class="badge badge-info">Mikroservis API</span>
+                  {% else %}
+                    <span class="badge badge-muted">Lokal</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if r.status == 'pending' %}
+                    <span class="badge badge-warning">Kutilmoqda</span>
+                  {% elif r.status == 'active' %}
+                    <span class="badge badge-success">Faol ijara</span>
+                  {% elif r.status == 'completed' %}
+                    <span class="badge badge-info">Yakunlangan</span>
+                  {% else %}
+                    <span class="badge badge-danger">Bekor qilingan</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="actions-inline">
+                    {% if r.paid_count == 0 and r.status in ('pending', 'active') %}
+                      <form method="post" action="{{ url_for('create_payment') }}" class="actions-inline">
+                        <input type="hidden" name="rental_id" value="{{ r.id }}">
+                        <select name="method" style="width:auto; padding:5px 8px; font-size:12px;">
+                          <option value="Payme">Payme</option>
+                          <option value="Click">Click</option>
+                          <option value="Uzum Bank">Uzum Bank</option>
+                        </select>
+                        <button type="submit" class="btn btn-success btn-sm">To'lash</button>
+                      </form>
+                    {% elif r.paid_count > 0 %}
+                      <span class="badge badge-success">To'langan</span>
+                    {% endif %}
+                    {% if r.status == 'pending' %}
+                      <form method="post" action="{{ url_for('cancel_my_rental', rental_id=r.id) }}">
+                        <button type="submit" class="btn btn-danger btn-sm">Bekor qilish</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="8" style="text-align:center; color:var(--muted);">Hozircha ijara shartnomalaringiz yo'q.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- To'lovlar -->
+    <section id="payments" class="panel">
+      <div class="panel-header">
+        <h2>Elektron to'lov cheklari reyestri</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tranzaksiya ID</th>
+              <th>Shartnoma</th>
+              <th>Avtomobil</th>
+              <th>To'lov tizimi</th>
+              <th>Summa</th>
+              <th>Sana</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in my_payments %}
+              <tr>
+                <td><code>{{ p.transaction_id }}</code></td>
+                <td>{{ p.contract_number }}</td>
+                <td>{{ p.brand }} {{ p.model }}</td>
+                <td><span class="badge badge-info">{{ p.method }}</span></td>
+                <td><strong>{{ p.amount|som }}</strong></td>
+                <td>{{ p.paid_at }}</td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" style="text-align:center; color:var(--muted);">To'lovlar tarixi bo'sh.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- REST API tekshiruvi -->
+    <section id="api-info" class="panel">
+      <div class="panel-header">
+        <h2>Ijara narxini hisoblash REST API (Mikroservis)</h2>
+        <button type="button" class="btn btn-accent btn-sm" onclick="runBenchmark()">API tezligini sinash</button>
+      </div>
+      <p style="font-size:14px; color:var(--muted);">
+        3-mustaqil ish doirasida narx hisoblash mantiqi alohida <code>pricing-service</code> mikroservisiga ajratilgan.
+        Quyidagi tugma orqali monolit va mikroservis REST API javobini JSON ko'rinishida tekshirishingiz mumkin.
+      </p>
+      <pre id="benchmarkOutput" class="json-box">Natijani ko'rish uchun "API tezligini sinash" tugmasini bosing...</pre>
+    </section>
+  </main>
+</div>
+
+<!-- Bron qilish va jonli narx kalkulyatori oynasi -->
+<div id="bookingModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="panel-header">
+      <h2 id="modalCarTitle">Avtomobil bron qilish</h2>
+      <button type="button" class="btn btn-outline btn-sm" onclick="closeBookingModal()">Yopish</button>
+    </div>
+
+    <form method="post" action="{{ url_for('create_rental') }}">
+      <input type="hidden" id="modalCarId" name="car_id">
+      <input type="hidden" id="modalDailyPrice">
+      <input type="hidden" id="modalCategory">
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="startDate">Boshlanish sanasi</label>
+          <input type="date" id="startDate" name="start_date" value="{{ today_str }}" required onchange="recalcPrice()">
+        </div>
+        <div class="form-group">
+          <label for="endDate">Qaytarish sanasi</label>
+          <input type="date" id="endDate" name="end_date" value="{{ end_default_str }}" required onchange="recalcPrice()">
+        </div>
+      </div>
+
+      <div class="checkbox-row">
+        <label class="checkbox-item">
+          <input type="checkbox" id="optInsurance" name="insurance" checked onchange="recalcPrice()">
+          KASKO sug'urta (+35 000/kun)
+        </label>
+        <label class="checkbox-item">
+          <input type="checkbox" id="optChildSeat" name="child_seat" onchange="recalcPrice()">
+          Bolalar o'rindig'i (+20 000/kun)
+        </label>
+        <label class="checkbox-item">
+          <input type="checkbox" id="optGps" name="gps" onchange="recalcPrice()">
+          GPS navigator (+15 000/kun)
+        </label>
+      </div>
+
+      <div id="pricePreview" class="price-box">Narx hisoblanmoqda...</div>
+
+      <div class="form-group">
+        <label for="notes">Qo'shimcha izoh (ixtiyoriy)</label>
+        <input type="text" id="notes" name="notes" placeholder="Masalan: Samarqand vokzalidan olib ketaman">
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full">Shartnomani rasmiylashtirish</button>
+    </form>
+  </div>
+</div>
+
+<script>
+function fmtSom(val) {
+  return Number(val || 0).toLocaleString('ru-RU') + " so'm";
+}
+
+function openBookingModal(id, title, category, dailyPrice) {
+  document.getElementById('modalCarId').value = id;
+  document.getElementById('modalCarTitle').textContent = title + " — Ijara kalkulyatori";
+  document.getElementById('modalDailyPrice').value = dailyPrice;
+  document.getElementById('modalCategory').value = category;
+  document.getElementById('bookingModal').classList.add('open');
+  recalcPrice();
+}
+
+function closeBookingModal() {
+  document.getElementById('bookingModal').classList.remove('open');
+}
+
+async function recalcPrice() {
+  const box = document.getElementById('pricePreview');
+  const payload = {
+    daily_price: Number(document.getElementById('modalDailyPrice').value),
+    category: document.getElementById('modalCategory').value,
+    start_date: document.getElementById('startDate').value,
+    end_date: document.getElementById('endDate').value,
+    insurance: document.getElementById('optInsurance').checked,
+    child_seat: document.getElementById('optChildSeat').checked,
+    gps: document.getElementById('optGps').checked
+  };
+  try {
+    const res = await fetch('/api/pricing/calculate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      box.innerHTML = '<span style="color:#dc2626;">' + (data.error || 'Xatolik') + '</span>';
+      return;
+    }
+    const sourceText = data.pricing_source === 'microservice' ? 'Mikroservis REST API' : 'Lokal zaxira moduli';
+    box.innerHTML = `
+      <div class="price-row"><span>Ijara muddati:</span><strong>${data.days} kun</strong></div>
+      <div class="price-row"><span>Asosiy summa (${data.category}):</span><span>${fmtSom(data.base_amount)}</span></div>
+      <div class="price-row"><span>Muddat chegirmasi (${data.discount_percent}%):</span><span style="color:#059669;">-${fmtSom(data.discount_amount)}</span></div>
+      <div class="price-row"><span>Qo'shimcha xizmatlar:</span><span>+${fmtSom(data.extras_amount)}</span></div>
+      <div class="price-total"><span>Jami to'lov:</span><span>${fmtSom(data.total_price)}</span></div>
+      <div style="font-size:12px; color:#64748b; margin-top:6px;">Manba: ${sourceText} • Javob vaqti: ${data.response_time_ms} ms</div>
+    `;
+  } catch (e) {
+    box.innerHTML = '<span style="color:#dc2626;">Server bilan aloqa xatoligi.</span>';
+  }
+}
+
+async function runBenchmark() {
+  const out = document.getElementById('benchmarkOutput');
+  out.textContent = "So'rov yuborilmoqda...";
+  const res = await fetch('/api/benchmark');
+  const data = await res.json();
+  out.textContent = JSON.stringify(data, null, 2);
+}
+</script>
+{% endblock %}

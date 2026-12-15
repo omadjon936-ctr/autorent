@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Ro'yxatdan o'tish — AutoRent{% endblock %}
+{% block body %}
+<div class="auth-wrapper">
+  <div class="auth-card wide">
+    <div class="auth-header">
+      <div class="brand-badge">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <line x1="19" y1="8" x2="19" y2="14"/>
+          <line x1="22" y1="11" x2="16" y2="11"/>
+        </svg>
+      </div>
+      <div>
+        <h1>MIJOZ SHAXSIY HISOBINI OCHISH</h1>
+        <p>Avtomobil bron qilish va onlayn shartnoma rasmiylashtirish</p>
+      </div>
+    </div>
+
+    <div class="auth-body">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for cat, msg in messages %}
+            <div class="alert alert-{{ cat }}">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form method="post" action="{{ url_for('register') }}">
+        <div class="form-group">
+          <label for="full_name">F.I.O *</label>
+          <input type="text" id="full_name" name="full_name" placeholder="Shoturayev Azizbek" required>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="email">Email (Login) *</label>
+            <input type="email" id="email" name="email" placeholder="azizbek@mail.uz" required>
+          </div>
+          <div class="form-group">
+            <label for="phone">Telefon raqami *</label>
+            <input type="text" id="phone" name="phone" placeholder="+998 90 123-45-67" required>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="driver_license">Haydovchilik guvohnomasi</label>
+            <input type="text" id="driver_license" name="driver_license" placeholder="AF 1234567">
+          </div>
+          <div class="form-group">
+            <label for="password">Parol (kamida 6 belgi) *</label>
+            <input type="password" id="password" name="password" minlength="6" required>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Hisobni yaratish va kirish</button>
+      </form>
+
+      <div style="margin-top: 16px; text-align: center; font-size: 14px; color: #64748b;">
+        Avval ro'yxatdan o'tganmisiz? <a href="{{ url_for('login') }}" style="font-weight: 600;">Tizimga kirish</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

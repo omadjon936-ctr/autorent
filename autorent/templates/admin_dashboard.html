@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+{% block title %}Admin paneli — AutoRent{% endblock %}
+{% block body %}
+<div class="app-layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-badge">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+      </div>
+      <div>
+        <h2>AUTORENT ADMIN</h2>
+        <span>Boshqaruv markazi</span>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <a class="nav-link active" href="#rentals">Shartnomalar <span class="nav-pill">{{ stats.pending_rentals }}</span></a>
+      <a class="nav-link" href="#cars">Avtopark (CRUD) <span class="nav-pill">{{ stats.total_cars }}</span></a>
+      <a class="nav-link" href="#clients">Mijozlar ({{ stats.total_clients }})</a>
+      <a class="nav-link" href="#payments">To'lovlar ({{ payments|length }})</a>
+      <a class="nav-link" href="#architecture">REST API va Tahlil</a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-name">{{ user.full_name }}</div>
+      <div class="user-sub">Tizim administratori</div>
+      <a href="{{ url_for('logout') }}" class="btn btn-sidebar btn-sm">Tizimdan chiqish</a>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="topbar">
+      <div>
+        <h1>AutoRent — Ma'muriyat boshqaruv paneli</h1>
+        <div class="sub">Avtomobillar fondi, ijara shartnomalari va mikroservis monitoringi</div>
+      </div>
+      <form method="get" action="{{ url_for('admin_dashboard') }}" class="actions-inline">
+        <input type="text" name="q" value="{{ q }}" placeholder="Avtomobil qidirish..." style="width: 220px;">
+        <button type="submit" class="btn btn-accent">Izlash</button>
+      </form>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for cat, msg in messages %}
+          <div class="alert alert-{{ cat }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="label">Jami / Bo'sh mashinalar</div>
+        <div class="value">{{ stats.total_cars }} / {{ stats.available_cars }}</div>
+        <div class="hint">Hozirda ijarada: {{ stats.rented_cars }} ta</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Yangi arizalar</div>
+        <div class="value">{{ stats.pending_rentals }} ta</div>
+        <div class="hint">Tasdiqlashni kutmoqda</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Ro'yxatdagi mijozlar</div>
+        <div class="value">{{ stats.total_clients }} nafar</div>
+        <div class="hint">Shartnomalar: {{ rentals|length }} ta</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Jami tushum</div>
+        <div class="value">{{ stats.total_revenue|som }}</div>
+        <div class="hint">Tasdiqlangan cheklar</div>
+      </div>
+    </div>
+
+    <!-- Shartnomalar boshqaruvi -->
+    <section id="rentals" class="panel">
+      <div class="panel-header">
+        <h2>Ijara arizalari va faol shartnomalar</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Shartnoma №</th>
+              <th>Mijoz</th>
+              <th>Avtomobil</th>
+              <th>Muddat</th>
+              <th>Jami summa</th>
+              <th>Holat</th>
+              <th>Boshqaruv</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rentals %}
+              <tr>
+                <td><strong>{{ r.contract_number }}</strong></td>
+                <td>{{ r.full_name }}<br><small style="color:var(--muted);">{{ r.phone }}</small></td>
+                <td>{{ r.brand }} {{ r.model }}<br><small style="color:var(--muted);">{{ r.plate_number }}</small></td>
+                <td>{{ r.start_date }} → {{ r.end_date }}<br><small style="color:var(--muted);">{{ r.days }} kun</small></td>
+                <td><strong>{{ r.total_price|som }}</strong></td>
+                <td>
+                  {% if r.status == 'pending' %}
+                    <span class="badge badge-warning">Kutilmoqda</span>
+                  {% elif r.status == 'active' %}
+                    <span class="badge badge-success">Faol</span>
+                  {% elif r.status == 'completed' %}
+                    <span class="badge badge-info">Yakunlangan</span>
+                  {% else %}
+                    <span class="badge badge-danger">Bekor qilingan</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="actions-inline">
+                    {% if r.status == 'pending' %}
+                      <form method="post" action="{{ url_for('admin_update_rental_status', rental_id=r.id) }}">
+                        <input type="hidden" name="status" value="active">
+                        <button type="submit" class="btn btn-success btn-sm">Tasdiqlash</button>
+                      </form>
+                      <form method="post" action="{{ url_for('admin_update_rental_status', rental_id=r.id) }}">
+                        <input type="hidden" name="status" value="cancelled">
+                        <button type="submit" class="btn btn-warning btn-sm">Rad etish</button>
+                      </form>
+                    {% elif r.status == 'active' %}
+                      <form method="post" action="{{ url_for('admin_update_rental_status', rental_id=r.id) }}">
+                        <input type="hidden" name="status" value="completed">
+                        <button type="submit" class="btn btn-accent btn-sm">Qaytarib olish</button>
+                      </form>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('admin_delete_rental', rental_id=r.id) }}" onsubmit="return confirm('Shartnomani o'chirasizmi?');">
+                      <button type="submit" class="btn btn-danger btn-sm">O'chirish</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="7" style="text-align:center; color:var(--muted);">Shartnomalar topilmadi.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Avtomobillar CRUD -->
+    <section id="cars" class="panel">
+      <div class="panel-header">
+        <h2>Avtomobillar fondi (Qo'shish, Tahrirlash, O'chirish)</h2>
+      </div>
+
+      <form method="post" action="{{ url_for('admin_add_car') }}" style="margin-bottom: 20px; padding: 16px; background: #f8fafc; border-radius: 10px;">
+        <h3 style="font-size: 14px; margin-bottom: 12px; color: var(--primary);">Yangi avtomobil qo'shish</h3>
+        <div class="form-grid">
+          <input type="text" name="brand" placeholder="Marka (masalan: Chevrolet)" required>
+          <input type="text" name="model" placeholder="Model (masalan: Onix)" required>
+          <input type="number" name="year" value="2025" min="2015" max="2027" required>
+          <input type="text" name="plate_number" placeholder="Davlat raqami (30 Z 111 ZZ)" required>
+          <select name="category">
+            <option value="Ekonom">Ekonom</option>
+            <option value="Komfort">Komfort</option>
+            <option value="Krossover">Krossover</option>
+            <option value="Elektromobil">Elektromobil</option>
+            <option value="Biznes">Biznes</option>
+            <option value="Premium SUV">Premium SUV</option>
+          </select>
+          <select name="transmission">
+            <option value="Avtomat">Avtomat</option>
+            <option value="Mexanika">Mexanika</option>
+          </select>
+          <input type="text" name="fuel_type" value="Benzin" placeholder="Yoqilg'i turi">
+          <input type="number" name="daily_price" placeholder="Kunlik narx (so'm)" min="50000" required>
+          <input type="text" name="city" value="Samarqand" placeholder="Shahar">
+          <input type="text" name="description" placeholder="Qisqacha tavsif">
+          <button type="submit" class="btn btn-primary">Qo'shish</button>
+        </div>
+      </form>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Avtomobil</th>
+              <th>Davlat raqami</th>
+              <th>Toifa / Shahar</th>
+              <th>Kunlik narx</th>
+              <th>Holat</th>
+              <th>Harakatlar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for car in cars %}
+              <tr>
+                <td><strong>{{ car.brand }} {{ car.model }}</strong> ({{ car.year }})<br><small style="color:var(--muted);">{{ car.transmission }} • {{ car.fuel_type }}</small></td>
+                <td><code>{{ car.plate_number }}</code></td>
+                <td>{{ car.category }}<br><small style="color:var(--muted);">{{ car.city }}</small></td>
+                <td><strong>{{ car.daily_price|som }}</strong></td>
+                <td>
+                  {% if car.status == 'available' %}
+                    <span class="badge badge-success">Bo'sh</span>
+                  {% elif car.status == 'rented' %}
+                    <span class="badge badge-warning">Ijarada</span>
+                  {% else %}
+                    <span class="badge badge-muted">Ta'mirda</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="actions-inline">
+                    <a href="{{ url_for('admin_edit_car', car_id=car.id) }}" class="btn btn-outline btn-sm">Tahrirlash</a>
+                    <form method="post" action="{{ url_for('admin_delete_car', car_id=car.id) }}" onsubmit="return confirm('Avtomobilni o'chirasizmi?');">
+                      <button type="submit" class="btn btn-danger btn-sm">O'chirish</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Mijozlar -->
+    <section id="clients" class="panel">
+      <div class="panel-header">
+        <h2>Ro'yxatdan o'tgan mijozlar</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>F.I.O</th>
+              <th>Email</th>
+              <th>Telefon</th>
+              <th>Guvohnoma</th>
+              <th>Shartnomalar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in clients %}
+              <tr>
+                <td><strong>{{ c.full_name }}</strong></td>
+                <td>{{ c.email }}</td>
+                <td>{{ c.phone }}</td>
+                <td>{{ c.driver_license or "—" }}</td>
+                <td><span class="badge badge-info">{{ c.rental_count }} ta</span></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- To'lovlar -->
+    <section id="payments" class="panel">
+      <div class="panel-header">
+        <h2>To'lovlar reyestri</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tranzaksiya</th>
+              <th>Mijoz</th>
+              <th>Shartnoma / Avtomobil</th>
+              <th>Usul</th>
+              <th>Summa</th>
+              <th>Sana</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in payments %}
+              <tr>
+                <td><code>{{ p.transaction_id }}</code></td>
+                <td>{{ p.full_name }}</td>
+                <td>{{ p.contract_number }} — {{ p.brand }} {{ p.model }}</td>
+                <td><span class="badge badge-info">{{ p.method }}</span></td>
+                <td><strong>{{ p.amount|som }}</strong></td>
+                <td>{{ p.paid_at }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- REST API va Mikroservis tahlili -->
+    <section id="architecture" class="panel">
+      <div class="panel-header">
+        <h2>Mikroservis holati va REST API benchmark</h2>
+        <div class="actions-inline">
+          <a href="{{ url_for('api_cars') }}" target="_blank" class="btn btn-outline btn-sm">/api/cars (JSON)</a>
+          <button type="button" class="btn btn-accent btn-sm" onclick="runAdminBenchmark()">Taqqoslashni ishga tushirish</button>
+        </div>
+      </div>
+      <p style="font-size: 14px; color: var(--muted);">
+        Mikroservis manzili: <code>{{ service_health.url or "Belgilanmagan (Lokal rejim)" }}</code> •
+        Holat:
+        {% if service_health.online %}
+          <span class="badge badge-success">Onlayn ({{ service_health.latency_ms }} ms)</span>
+        {% else %}
+          <span class="badge badge-warning">Oflayn / Lokal zaxira</span>
+        {% endif %}
+      </p>
+      <pre id="adminBenchmarkOut" class="json-box">Monolit va Mikroservis javob vaqtlarini taqqoslash uchun yuqoridagi tugmani bosing...</pre>
+    </section>
+  </main>
+</div>
+
+<script>
+async function runAdminBenchmark() {
+  const out = document.getElementById('adminBenchmarkOut');
+  out.textContent = "Taqqoslash bajarilmoqda...";
+  const res = await fetch('/api/benchmark');
+  const data = await res.json();
+  out.textContent = JSON.stringify(data, null, 2);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,23 @@
+services:
+  pricing-service:
+    build: ./pricing-service
+    container_name: autorent-pricing-service
+    ports:
+      - "5001:5001"
+    environment:
+      - PORT=5001
+    restart: unless-stopped
+
+  autorent-web:
+    build: .
+    container_name: autorent-web
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - SECRET_KEY=autorent-docker-secret-2026
+      - FLASK_DEBUG=False
+      - PRICING_SERVICE_URL=http://pricing-service:5001
+    depends_on:
+      - pricing-service
+    restart: unless-stopped
